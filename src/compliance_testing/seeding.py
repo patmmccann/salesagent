@@ -62,15 +62,18 @@ _PRODUCT_BUILT = frozenset(
 )
 
 
-@dataclass(frozen=True)
 class ControllerFailure(Exception):
     """A scenario that cannot be honoured: one of the controller's own error codes, and why.
 
-    Never leaves the package: the controller turns it into the ControllerError branch.
+    Never leaves the package: the controller turns it into the ControllerError branch. A plain
+    class, not a frozen dataclass: raising sets ``__traceback__``, which a frozen dataclass
+    refuses.
     """
 
-    code: str
-    detail: str
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(f"{code}: {detail}")
+        self.code = code
+        self.detail = detail
 
 
 @dataclass(frozen=True)

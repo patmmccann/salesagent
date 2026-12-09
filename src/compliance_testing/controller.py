@@ -9,6 +9,7 @@ fixture entry.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any
 
@@ -27,6 +28,8 @@ from src.compliance_testing.seeding import (
     seed_product,
 )
 from src.core.resolved_identity import ResolvedIdentity
+
+logger = logging.getLogger(__name__)
 
 #: The adapter whose state this controller may write. Seeding a tenant that fronts a real
 #: ad server would put fixtures beside live inventory, which the spec's "Translator and
@@ -100,4 +103,9 @@ def _comply_test_controller_impl(
         outcome = seed(req, identity)
     except ControllerFailure as failure:
         return ComplyControllerError(success=False, error=failure.code, error_detail=failure.detail)
+    except Exception as exc:  # noqa: BLE001 - the spec's INTERNAL_ERROR, with the cause, on a sandbox-only tool
+        logger.exception("comply_test_controller %s failed", req.scenario)
+        return ComplyControllerError(
+            success=False, error="INTERNAL_ERROR", error_detail=f"{type(exc).__name__}: {exc}"[:500]
+        )
     return ComplySeedSuccess(success=True, message=outcome.message)
