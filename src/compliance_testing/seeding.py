@@ -50,7 +50,6 @@ _PRICING_OPTION: TypeAdapter[Any] = TypeAdapter(LibraryPricingOption)
 #: Product-fixture fields stored on a column, read off the fixture as given.
 _PRODUCT_COLUMNS = (
     "channels",
-    "reporting_capabilities",
     "creative_policy",
     "property_targeting_allowed",
     "signal_targeting_allowed",
@@ -337,14 +336,16 @@ def _build_product(
     )
 
 
-def _product_shape(product: Product) -> dict[str, Any]:
+def _product_shape(product: Product, fixture: Mapping[str, Any]) -> dict[str, Any]:
+    """The fields *fixture* states, read off *product*: a column the fixture omits is the
+    seller's default and cannot diverge from it."""
     shape: dict[str, Any] = {
         "name": product.name,
         "description": product.description,
         "delivery_type": product.delivery_type,
         "format_options": product.format_options,
     }
-    shape.update({column: getattr(product, column) for column in _PRODUCT_COLUMNS})
+    shape.update({column: getattr(product, column) for column in _PRODUCT_COLUMNS if column in fixture})
     shape.update({f"pricing:{o.pricing_option_id}": _pricing_shape(o) for o in product.pricing_options})
     return shape
 
@@ -385,7 +386,9 @@ def seed_product(identity: ResolvedIdentity, product_id: str, fixture: Mapping[s
         if existing is not None:
             # Compared on the fixture's fields only: options added later through
             # seed_pricing_option are not part of this fixture.
-            _refuse_divergence("product", product_id, _diverging(_product_shape(existing), _product_shape(wanted)))
+            _refuse_divergence(
+                "product", product_id, _diverging(_product_shape(existing, fixture), _product_shape(wanted, fixture))
+            )
             return SeedOutcome(created=False, message=f"product {product_id!r} already seeded{note}")
         try:
             uow.products.create(wanted)
