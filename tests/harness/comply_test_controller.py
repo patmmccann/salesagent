@@ -29,6 +29,25 @@ class ComplyTestControllerEnv(IntegrationEnv):
         kwargs.setdefault("account_sandbox", True)
         super().__init__(**kwargs)
 
+    def setup_caller(self, *, sandbox: bool = True) -> Any:
+        """This env's tenant and principal, granted one account of the given mode. Returns the tenant.
+
+        The controller refuses a caller holding no sandbox account (its live-mode gate), so
+        every scenario needs a caller seeded one way or the other.
+        """
+        from tests.factories.account import seed_default_account
+
+        tenant, _ = self.setup_default_data(account_sandbox=True)
+        mode = "sandbox" if sandbox else "live"
+        seed_default_account(
+            self._tenant_id,
+            self._principal_id,
+            account_id=f"acct_caller_{mode}",
+            natural_key=("caller.example", "caller-agency.example", sandbox),
+        )
+        self._commit_factory_data()
+        return tenant
+
     def call_impl(self, scenario: str, params: dict[str, Any] | None = None) -> Any:
         from src.compliance_testing import ComplyTestControllerRequest, _comply_test_controller_impl
 

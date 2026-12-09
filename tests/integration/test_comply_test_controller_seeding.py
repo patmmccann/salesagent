@@ -38,14 +38,14 @@ _PRICING = {"pricing_model": "cpm", "currency": "USD", "floor_price": 22.0}
 def _authorized_tenant(env: ComplyTestControllerEnv):
     from tests.factories.publisher import authorize_properties
 
-    tenant, _ = env.setup_default_data(account_sandbox=True)
+    tenant = env.setup_caller()
     authorize_properties(tenant, "outdoormagazine.example", [("outdoormagazine_example", ())])
     return tenant
 
 
 def test_list_scenarios_names_exactly_what_is_implemented(integration_db) -> None:
     with ComplyTestControllerEnv() as env:
-        env.setup_default_data(account_sandbox=True)
+        env.setup_caller()
         result = env.call_impl("list_scenarios")
     assert result.success is True
     assert result.scenarios == ["seed_account", "seed_product", "seed_pricing_option"]
@@ -53,14 +53,23 @@ def test_list_scenarios_names_exactly_what_is_implemented(integration_db) -> Non
 
 def test_unknown_scenario_is_a_coverage_gap_not_a_schema_error(integration_db) -> None:
     with ComplyTestControllerEnv() as env:
-        env.setup_default_data(account_sandbox=True)
+        env.setup_caller()
         result = env.call_impl("force_media_buy_status", {"media_buy_id": "mb_1", "status": "active"})
     assert (result.success, result.error) == (False, "UNKNOWN_SCENARIO")
 
 
+@pytest.mark.parametrize("scenario", ["list_scenarios", "seed_product", "force_creative_status"])
+def test_a_caller_holding_only_live_accounts_is_refused_before_any_scenario(integration_db, scenario: str) -> None:
+    """comply-controller-mode-gate.yaml: FORBIDDEN before dispatch, for known and unknown scenarios alike."""
+    with ComplyTestControllerEnv() as env:
+        env.setup_caller(sandbox=False)
+        result = env.call_impl(scenario, {"product_id": "p1", "creative_id": "c1", "status": "approved"})
+    assert (result.success, result.error) == (False, "FORBIDDEN")
+
+
 def test_seed_account_creates_a_sandbox_account_the_caller_can_name(integration_db) -> None:
     with ComplyTestControllerEnv() as env:
-        env.setup_default_data(account_sandbox=True)
+        env.setup_caller()
         first = env.call_impl("seed_account", {"account_id": "acct_seeded_sandbox", "fixture": _SANDBOX_ACCOUNT})
         again = env.call_impl("seed_account", {"account_id": "acct_seeded_sandbox", "fixture": _SANDBOX_ACCOUNT})
         diverged = env.call_impl(
@@ -81,7 +90,7 @@ def test_seed_account_never_changes_a_live_account(integration_db) -> None:
     from tests.factories.account import AccountFactory
 
     with ComplyTestControllerEnv() as env:
-        tenant, _ = env.setup_default_data(account_sandbox=True)
+        tenant = env.setup_caller()
         AccountFactory(
             tenant_id=tenant.tenant_id,
             account_id="acct_live",
@@ -134,6 +143,6 @@ def test_pricing_option_for_an_unseeded_product_is_refused(integration_db) -> No
 
 def test_a_tenant_on_a_real_ad_server_is_refused(integration_db) -> None:
     with ComplyTestControllerEnv(ad_server="google_ad_manager") as env:
-        env.setup_default_data(account_sandbox=True)
+        env.setup_caller()
         result = env.call_impl("seed_product", {"product_id": "p1", "fixture": _PRODUCT})
     assert (result.success, result.error) == (False, "FORBIDDEN")

@@ -23,6 +23,7 @@ from src.compliance_testing.schemas import (
 from src.compliance_testing.seeding import (
     ControllerFailure,
     SeedOutcome,
+    caller_has_sandbox_account,
     seed_account,
     seed_pricing_option,
     seed_product,
@@ -84,22 +85,29 @@ def _refuse_unseedable_tenant(identity: ResolvedIdentity) -> None:
         )
     if not tenant.account_sandbox:
         raise ControllerFailure("FORBIDDEN", "this tenant does not declare sandbox accounts (account.sandbox)")
+    if not caller_has_sandbox_account(identity):
+        raise ControllerFailure(
+            "FORBIDDEN", "comply_test_controller requires a sandbox account; the caller holds only live accounts"
+        )
 
 
 def _comply_test_controller_impl(
     req: ComplyTestControllerRequest, identity: ResolvedIdentity
 ) -> ComplyTestControllerResult:
-    """Run one controller scenario for the authenticated caller."""
-    if req.scenario == "list_scenarios":
-        return ComplyListScenariosSuccess(success=True, scenarios=list(SCENARIOS))
-    seed = _SEEDS.get(req.scenario)
-    if seed is None:
-        # Open-for-extension enum: an unknown scenario is a coverage gap, never a schema error.
-        return ComplyControllerError(
-            success=False, error="UNKNOWN_SCENARIO", error_detail=f"scenario {req.scenario!r} is not implemented"
-        )
+    """Run one controller scenario for the authenticated caller.
+
+    The gates run BEFORE scenario dispatch, so a live caller gets ``FORBIDDEN`` for every
+    scenario name, known or not (comply-controller-mode-gate.yaml: "return FORBIDDEN before
+    dispatching any scenario"; UNKNOWN_SCENARIO and NOT_FOUND are non-conformant there).
+    """
     try:
         _refuse_unseedable_tenant(identity)
+        if req.scenario == "list_scenarios":
+            return ComplyListScenariosSuccess(success=True, scenarios=list(SCENARIOS))
+        seed = _SEEDS.get(req.scenario)
+        if seed is None:
+            # Open-for-extension enum: an unknown scenario is a coverage gap, never a schema error.
+            raise ControllerFailure("UNKNOWN_SCENARIO", f"scenario {req.scenario!r} is not implemented")
         outcome = seed(req, identity)
     except ControllerFailure as failure:
         return ComplyControllerError(success=False, error=failure.code, error_detail=failure.detail)

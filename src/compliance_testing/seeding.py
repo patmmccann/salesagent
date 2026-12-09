@@ -95,6 +95,24 @@ def _refuse_divergence(kind: str, entity_id: str, fields: list[str]) -> None:
         )
 
 
+# --------------------------------------------------------------------------- caller gate
+
+
+def caller_has_sandbox_account(identity: ResolvedIdentity) -> bool:
+    """Whether the authenticated caller may act on at least one sandbox account in this tenant.
+
+    The controller's per-caller mode gate (``universal/comply-controller-mode-gate.yaml``): a
+    live-mode principal is refused ``FORBIDDEN`` before any scenario runs. The request's own
+    ``account`` is only ``{sandbox: true}``, a declaration the seller must not trust, so the
+    answer comes from the accounts the principal is granted. PROTOTYPE CEILING: a principal
+    holding both live and sandbox accounts passes; keying on the resolved account
+    (``identity.account.sandbox``) closes that, and is the RFC's target design.
+    """
+    with AccountUoW(identity.tenant_id) as uow:
+        assert uow.accounts is not None
+        return any(account.sandbox for account in uow.accounts.list_for_agent(identity.principal.principal_id))
+
+
 # --------------------------------------------------------------------------- accounts
 
 
