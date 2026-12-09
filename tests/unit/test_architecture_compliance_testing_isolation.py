@@ -30,10 +30,17 @@ _ALLOWED_IMPORTERS = {_REPO / "src" / "core" / "tools" / "registry.py"}
 
 
 def _imports_package(tree: ast.AST) -> bool:
+    """Any import of the package: ``import``, ``from ... import``, ``from src import compliance_testing``,
+    or a string naming it (``importlib.import_module("src.compliance_testing")``)."""
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith(_PACKAGE):
-            return True
+        if isinstance(node, ast.ImportFrom) and node.module:
+            if node.module.startswith(_PACKAGE):
+                return True
+            if node.module == "src" and any(a.name == "compliance_testing" for a in node.names):
+                return True
         if isinstance(node, ast.Import) and any(a.name.startswith(_PACKAGE) for a in node.names):
+            return True
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith(_PACKAGE):
             return True
     return False
 
@@ -60,7 +67,12 @@ def test_only_the_install_hook_imports_the_controller_package() -> None:
 def test_the_guard_sees_a_second_importer(tmp_path: Path) -> None:
     (tmp_path / "leak.py").write_text("from src.compliance_testing import TOOL_NAME\n", encoding="utf-8")
     (tmp_path / "leak2.py").write_text("import src.compliance_testing.controller\n", encoding="utf-8")
-    assert importers_of_package([tmp_path]) == {tmp_path / "leak.py", tmp_path / "leak2.py"}
+    (tmp_path / "leak3.py").write_text("from src import compliance_testing\n", encoding="utf-8")
+    (tmp_path / "leak4.py").write_text(
+        "import importlib\nimportlib.import_module('src.compliance_testing')\n", encoding="utf-8"
+    )
+    (tmp_path / "clean.py").write_text("from src.core import config\n", encoding="utf-8")
+    assert importers_of_package([tmp_path]) == {tmp_path / f"leak{n}.py" for n in ("", "2", "3", "4")}
 
 
 def _stages(dockerfile: str) -> dict[str, str]:

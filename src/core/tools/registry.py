@@ -19,6 +19,7 @@ not a description of one.
 
 from __future__ import annotations
 
+import importlib
 import logging
 from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
@@ -369,7 +370,10 @@ def _install_compliance_testing() -> None:
     if not comply_test_controller_requested():
         return
     try:
-        from src import compliance_testing
+        # import_module, not ``from src import compliance_testing``: with the package absent
+        # the from-form raises a bare ImportError naming ``src``, which the CI strip check
+        # caught; this form raises ModuleNotFoundError naming the package itself.
+        compliance_testing = importlib.import_module("src.compliance_testing")
     except ModuleNotFoundError as exc:
         if exc.name != "src.compliance_testing":
             raise
