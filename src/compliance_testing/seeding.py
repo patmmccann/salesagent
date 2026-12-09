@@ -33,6 +33,7 @@ from adcp.types import PricingOption as LibraryPricingOption
 from adcp.types.domains.core.product_format_declaration import ProductFormatDeclaration as LibraryFormatDeclaration
 from pydantic import TypeAdapter, ValidationError
 
+from src.core.creative_agent_registry import PUBLIC_DEFAULT_AGENT_URL
 from src.core.database.models import Account, PricingOption, Product, ProductPublisherSelection
 from src.core.database.repositories.account import AccountRepository, NaturalKey
 from src.core.database.repositories.uow import AccountUoW, ProductUoW
@@ -49,7 +50,6 @@ _PRICING_OPTION: TypeAdapter[Any] = TypeAdapter(LibraryPricingOption)
 #: Product-fixture fields stored on a column, read off the fixture as given.
 _PRODUCT_COLUMNS = (
     "channels",
-    "format_ids",
     "reporting_capabilities",
     "creative_policy",
     "property_targeting_allowed",
@@ -161,7 +161,9 @@ def seed_account(identity: ResolvedIdentity, account_id: str, fixture: Mapping[s
             )
         )
         if existing is not None:
-            fields = _diverging(_account_shape(existing), wanted)
+            stored = _account_shape(existing)
+            # A pre-provisioned row with no billing recorded holds no opinion to diverge from.
+            fields = [f for f in _diverging(stored, wanted) if not (f == "billing" and stored["billing"] is None)]
             if fields and not existing.sandbox:
                 raise ControllerFailure(
                     "FORBIDDEN",
@@ -279,11 +281,36 @@ def _publisher_selectors(uow: ProductUoW, fixture: Mapping[str, Any]) -> list[di
     return whole_publisher_selectors(named or held)
 
 
+#: The declaration a fixture without ``format_options`` gets ("Sellers MAY fill in defaults for
+#: omitted fields"): the reference formats the storyboard tenant's own catalogue already sells,
+#: video for video channels and the display MREC otherwise. A fixture's legacy ``format_ids``
+#: are not stored: this seller derives them from the declarations (RFC 002).
+_VIDEO_CHANNELS = frozenset({"olv", "ctv"})
+_DEFAULT_DECLARATIONS = {
+    True: {
+        "format_kind": "video_hosted",
+        "params": {"duration_ms_exact": 30000},
+        "v1_format_ref": [{"agent_url": PUBLIC_DEFAULT_AGENT_URL, "id": "video_standard_30s"}],
+    },
+    False: {
+        "format_kind": "image",
+        "params": {"width": 300, "height": 250},
+        "v1_format_ref": [{"agent_url": PUBLIC_DEFAULT_AGENT_URL, "id": "display_300x250_image"}],
+    },
+}
+
+
+def _declarations(fixture: Mapping[str, Any]) -> list[Any]:
+    if fixture.get("format_options"):
+        return list(fixture["format_options"])
+    return [_DEFAULT_DECLARATIONS[bool(_VIDEO_CHANNELS & set(fixture.get("channels") or ()))]]
+
+
 def _build_product(
     tenant_id: str, product_id: str, fixture: Mapping[str, Any], selectors: list[dict[str, str]]
 ) -> Product:
     try:
-        format_options = _FORMAT_OPTIONS.validate_python(fixture.get("format_options") or [])
+        format_options = _FORMAT_OPTIONS.validate_python(_declarations(fixture))
     except ValidationError as exc:
         raise ControllerFailure(
             "INVALID_PARAMS", f"product {product_id!r} format_options: {exc.errors()[0]['msg']}"
@@ -322,6 +349,15 @@ def _product_shape(product: Product) -> dict[str, Any]:
     return shape
 
 
+def _refuse_unoffered(uow: ProductUoW, product_id: str) -> list[Any]:
+    offered = uow.list_offered([product_id])
+    if not offered:
+        raise ControllerFailure(
+            "INVALID_PARAMS", f"product {product_id!r} would not be offered: no publisher of this tenant authorizes it"
+        )
+    return offered
+
+
 def _refuse_unservable(uow: ProductUoW, identity: ResolvedIdentity, product_id: str) -> None:
     """Refuse a seed ``get_products`` could not serve, before it commits.
 
@@ -329,11 +365,7 @@ def _refuse_unservable(uow: ProductUoW, identity: ResolvedIdentity, product_id: 
     row the read path cannot convert would fail every later ``get_products`` in the tenant,
     so the seed is checked through the same read and conversion production uses.
     """
-    offered = uow.list_offered([product_id])
-    if not offered:
-        raise ControllerFailure(
-            "INVALID_PARAMS", f"product {product_id!r} would not be offered: no publisher of this tenant authorizes it"
-        )
+    offered = _refuse_unoffered(uow, product_id)
     try:
         convert_product_model_to_schema(
             offered[0].product, identity.tenant.ad_server, publisher_properties=offered[0].publisher_properties
@@ -359,5 +391,12 @@ def seed_product(identity: ResolvedIdentity, product_id: str, fixture: Mapping[s
             uow.products.create(wanted)
         except FormatOptionsOutsideCommonIntersection as exc:
             raise ControllerFailure("INVALID_PARAMS", f"product {product_id!r}: {exc}") from exc
-        _refuse_unservable(uow, identity, product_id)
+        # A product with no pricing yet is unservable by definition (core/product.json requires
+        # pricing_options); the runner seeds its options next, and seed_pricing_option runs
+        # the served-shape check then. PROTOTYPE CEILING: if that seed never comes, the row
+        # stays in the catalogue unpriced.
+        if wanted.pricing_options:
+            _refuse_unservable(uow, identity, product_id)
+        else:
+            _refuse_unoffered(uow, product_id)
     return SeedOutcome(created=True, message=f"product {product_id!r} seeded{note}")
