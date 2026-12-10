@@ -37,7 +37,7 @@
 storyboards:
   # ---------------------------------------------------------------- universal
   universal/version-negotiation.yaml:
-    issues: [1512]
+    issues: []
     coverage: partial
     note: >-
       #1512 covers accepting adcp_version/adcp_major_version on the wire. The
@@ -45,7 +45,7 @@ storyboards:
       mismatch and same-major downshift, which no issue tracks.
 
   universal/schema-validation.yaml:
-    issues: [1442]
+    issues: []
     coverage: partial
     note: >-
       #1442 is scoped to api_v1 REST *Body models. The storyboard grades
@@ -53,7 +53,7 @@ storyboards:
       models carry no extra= policy at all.
 
   universal/security.yaml:
-    issues: [1859]
+    issues: []
     coverage: partial
     note: >-
       #1859 covers unauthenticated calls returning 200 instead of 401. The
@@ -61,7 +61,7 @@ storyboards:
       and cross-principal isolation.
 
   universal/signed-requests.yaml:
-    issues: [1291]
+    issues: []
     coverage: partial
     # RETRACTION. This entry used to read: "the first real
     # in-network run disproved [the skip]: it grades them and they FAIL ... Not
@@ -106,7 +106,7 @@ storyboards:
       The remaining gap here is the unwritten scenario, not a measured failure.
 
   universal/idempotency.yaml:
-    issues: [1683, 1685, 1470, 1075]
+    issues: []
     coverage: partial
     note: >-
       Issues cover create replay, update same-key CONFLICT, and the
@@ -117,7 +117,7 @@ storyboards:
     note: Read-tool idempotency is graded by 3.1.1 and tracked nowhere.
 
   universal/error-compliance.yaml:
-    issues: [1604, 1680, 1753]
+    issues: []
     coverage: partial
     note: >-
       #1604/#1680 align the code enum; #1753 covers scenarios asserting codes
@@ -125,7 +125,7 @@ storyboards:
       is untracked.
 
   universal/capability-discovery.yaml:
-    issues: [1825, 1684, 1408, 1525, 1724]
+    issues: [1724]
     coverage: partial
     note: >-
       Issues cover individual capability fields and the BR-UC-010 wiring. The
@@ -134,14 +134,14 @@ storyboards:
       class defect (#1210) is the real shape of this.
 
   universal/v3-envelope-integrity.yaml:
-    issues: [1449, 1706, 1684]
+    issues: []
     coverage: partial
     note: >-
       Issues cover cross-transport envelope inconsistencies. The storyboard
       grades the v3 envelope's own required fields, which is untracked.
 
   universal/webhook-emission.yaml:
-    issues: [1869, 1291, 1639, 1735, 1712]
+    issues: [1639, 1712]
     coverage: partial
     note: >-
       MEASURED, not inferred: hosting a webhook receiver turned this storyboard
@@ -170,7 +170,7 @@ storyboards:
       and byte-stable across retries (adcp#2417), and replay of an idempotent
       request not emitting a second logical webhook. Those are #1869.
   universal/webhook-receiver-envelope.yaml:
-    issues: [1735]
+    issues: []
     coverage: partial
     note: >-
       #1735 stands up a real receiver, which is the precondition. The envelope
@@ -183,7 +183,7 @@ storyboards:
       #1727 is the registration acknowledgement; #1608 is sync_accounts
       honoring the config. Lifecycle transitions beyond those are untracked.
   universal/notification-config-rejections.yaml:
-    issues: [1747]
+    issues: []
     coverage: partial
     note: >-
       #1747 covers update_media_buy accepting the config without validation.
@@ -218,7 +218,7 @@ storyboards:
     note: Stale-response advisory emission is graded by 3.1.1 and untracked.
 
   universal/billing-gate-dispatch.yaml:
-    issues: [1772]
+    issues: []
     coverage: partial
     note: >-
       #1772 emits BILLING_NOT_PERMITTED_FOR_AGENT from a commercial-
@@ -249,7 +249,7 @@ storyboards:
     note: Envelope shape only; get_products has no async path today.
 
   protocols/media-buy/scenarios/canonical_formats.yaml:
-    issues: [1789, 1172]
+    issues: [1172]
     coverage: partial
     note: >-
       #1789 is the closest match -- 3.1+ format selectors accepted then
@@ -258,7 +258,7 @@ storyboards:
       of exactly that defect.
 
   protocols/media-buy/scenarios/pricing_currency_filter.yaml:
-    issues: [1525]
+    issues: []
     coverage: partial
     note: >-
       #1525 advertises supported_pricing_models. Currency filtering on
@@ -271,7 +271,7 @@ storyboards:
       #1059 implements sync_audiences, a required_tool for this storyboard.
       The buy flow itself is untracked.
   protocols/media-buy/scenarios/product_signal_targeting.yaml:
-    issues: [1593, 1783]
+    issues: []
     coverage: partial
     note: >-
       Issues cover activate_signal exposure and get_signals matching. Signal
@@ -295,7 +295,7 @@ storyboards:
     note: ROAS buy-flow delivery grading is untracked.
 
   protocols/media-buy/scenarios/billing_finality_delivery.yaml:
-    issues: [1772]
+    issues: []
     coverage: partial
     note: >-
       #1772 is the billing gate. Billing finality on the delivery record --
