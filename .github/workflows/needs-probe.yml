@@ -9,22 +9,56 @@ jobs:
     timeout-minutes: 2
     steps:
       - run: exit 1
+  slow-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: sleep 20
   suite:
-    needs: gate
-    if: github.event_name != 'workflow_dispatch'
+    needs: [gate, slow-gate]
+    if: github.event.pull_request.draft != true
+    strategy:
+      fail-fast: ${{ github.event_name == 'pull_request' }}
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - run: echo never
-  probe:
-    needs: suite
-    if: always()
+  suite-single:
+    needs: [gate, slow-gate]
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
+      - run: echo never
+  probe-anchor-matrix:
+    needs: suite
+    if: &probe-if >-
+      failure()
+      && contains(needs.*.result, 'failure')
+      && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps: &probe-steps
       - env:
           NEEDS: ${{ toJSON(needs) }}
-          CONTAINS: ${{ contains(needs.*.result, 'failure') }}
-        run: |
-          echo "needs=$NEEDS"
-          echo "contains=$CONTAINS"
+        run: echo "needs=$NEEDS"
+  probe-alias-single:
+    needs: suite-single
+    if: *probe-if
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps: *probe-steps
+  probe-plain-single:
+    needs: suite-single
+    if: failure() && contains(needs.*.result, 'failure') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps: *probe-steps
+  probe-always:
+    needs: [suite, suite-single]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps: *probe-steps
