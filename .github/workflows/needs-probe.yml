@@ -1,0 +1,31 @@
+name: needs probe
+on:
+  push:
+    branches: [demo/2886-needs-probe]
+permissions: {}
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: exit 1
+  suite:
+    needs: gate
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo never
+  probe:
+    needs: suite
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+          FAIL: ${{ failure() }}
+          CONTAINS: ${{ contains(needs.*.result, 'failure') }}
+        run: |
+          echo "needs=$NEEDS"
+          echo "failure()=$FAIL contains=$CONTAINS"
