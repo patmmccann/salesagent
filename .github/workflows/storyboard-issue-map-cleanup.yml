@@ -22,6 +22,8 @@ on:
   schedule:
     - cron: '23 6 * * 1'
   workflow_dispatch:
+  push:
+    branches: [test/2884-push-cred]
 
 permissions: {}
 
@@ -33,7 +35,7 @@ env:
   BRANCH: automation/storyboard-issue-map-cleanup
   MAP: docs/test-obligations/storyboard-issue-map.yaml
   REPO: ${{ github.repository }}
-  BASE: ${{ github.event.repository.default_branch }}
+  BASE: test/2884-push-cred
   TITLE: 'chore: drop closed issues from the storyboard issue map'
 
 jobs:
