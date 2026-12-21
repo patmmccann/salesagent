@@ -795,6 +795,9 @@ jobs:
         ports:
           - 5432:5432
     steps:
+      - name: DEMO deliberate shard failure (not for merge)
+        if: matrix.shard == 2
+        run: exit 1
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
