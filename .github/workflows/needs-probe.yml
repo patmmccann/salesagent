@@ -24,8 +24,7 @@ jobs:
     steps:
       - env:
           NEEDS: ${{ toJSON(needs) }}
-          FAIL: ${{ failure() }}
           CONTAINS: ${{ contains(needs.*.result, 'failure') }}
         run: |
           echo "needs=$NEEDS"
-          echo "failure()=$FAIL contains=$CONTAINS"
+          echo "contains=$CONTAINS"
