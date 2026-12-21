@@ -9,56 +9,53 @@ jobs:
     timeout-minutes: 2
     steps:
       - run: exit 1
-  slow-gate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - run: sleep 20
   suite:
-    needs: [gate, slow-gate]
-    if: github.event.pull_request.draft != true
-    strategy:
-      fail-fast: ${{ github.event_name == 'pull_request' }}
-      matrix:
-        shard: [1, 2]
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - run: echo never
-  suite-single:
-    needs: [gate, slow-gate]
+    needs: gate
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - run: echo never
-  probe-anchor-matrix:
+  a-explicit-eq:
     needs: suite
-    if: &probe-if >-
-      failure()
-      && contains(needs.*.result, 'failure')
-      && github.event_name == 'push'
+    if: failure() && needs.suite.result == 'failure'
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    steps: &probe-steps
-      - env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: echo "needs=$NEEDS"
-  probe-alias-single:
-    needs: suite-single
-    if: *probe-if
+    steps: &s
+      - run: echo ran
+  b-contains:
+    needs: suite
+    if: failure() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    steps: *probe-steps
-  probe-plain-single:
-    needs: suite-single
-    if: failure() && contains(needs.*.result, 'failure') && github.event_name == 'push'
+    steps: *s
+  c-always-contains:
+    needs: suite
+    if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    steps: *probe-steps
-  probe-always:
-    needs: [suite, suite-single]
-    if: always()
+    steps: *s
+  d-not-skipped:
+    needs: suite
+    if: failure() && !contains(needs.*.result, 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    steps: *probe-steps
+    steps: *s
+  e-sanity-false:
+    needs: suite
+    if: failure() && contains(needs.*.result, 'xyz')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps: *s
+  f-failure-only:
+    needs: suite
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps: *s
+  g-always-eq:
+    needs: suite
+    if: always() && needs.suite.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps: *s
